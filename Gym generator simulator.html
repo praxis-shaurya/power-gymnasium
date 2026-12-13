@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gym generator simulator</title>
+<meta name="claude:search" content="An interactive steady-state simulator of a human-powered exercise generator: a rider drives a small permanent-magnet DC generator through a gear ratio into a resistive load. Sliders set the motor, rider power, cadence, gearing, drivetrain efficiency and load; a heatmap shows delivered power across gearing and load, with a power-loss breakdown and sourced datasheet parameters. Similar to a pedal-power or bike-generator calculator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a test-bench instrument, exact and calm
+   IDEA a lab poster for a dynamometer bench: settings on the left, the live performance map on the right
+   PICTURE heatmap of delivered power over gear ratio x load resistance, with the operating point and optimum marked
+   COLOUR oxford blue band, white panels, magenta for the result; night #070f26
+   TYPE Red Hat Display 700 + Red Hat Text
+   LAYOUT laptop: title band, then controls | map + readouts; phone: title, map, readouts, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#0b1f4b,#e9edf7);--mut:light-dark(#4a5778,#a6b0cc);--band:light-dark(#0b1f4b,#0d1a3d);--pan:light-dark(#f3f5fa,#0f1a3a);--line:light-dark(#d5dbe8,#24325c);--acc:light-dark(#e0115f,#ff4f8b);--mid:light-dark(#3b5bb5,#5b7de0);--lo:light-dark(#eef1f8,#101b3d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.08;letter-spacing:-.02em;margin:0}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+a{color:var(--mid)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--band);color:#fff}
+.top h1{font-size:clamp(30px,4.4vw,48px);text-wrap:balance}
+.top p{max-width:68ch;margin:.6em 0 0;color:#cfd8ee}
+.tag{display:inline-block;margin-top:14px;padding:4px 10px;border-radius:999px;background:#e0115f;color:#fff;font-size:14px;font-weight:700}
+</style>
+<header class="band top"><div class="wrap">
+<h1>Gym generator simulator</h1>
+<p>A steady-state model of a person driving a small permanent-magnet DC generator through gearing into a resistive load. Motor constants come from manufacturer datasheets, and rider capability comes from published cycling data. Change any setting and every figure updates.</p>
+<span class="tag">Simulated estimates, not measurements</span>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:28px;align-items:start}
+.pan{background:var(--pan);border:1px solid var(--line);border-radius:10px;padding:18px}
+.ctl label{display:flex;justify-content:space-between;gap:8px;font-size:15px;font-weight:500;margin:14px 0 4px}
+.ctl label span{font-variant-numeric:tabular-nums;color:var(--acc);font-weight:700;white-space:nowrap}
+.ctl h3{font-size:18px;margin:4px 0 2px}
+.ctl .sub{margin:20px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px}
+select,input[type=number]{width:100%;font:16px "Red Hat Text",sans-serif;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two label{font-size:13px;margin-top:8px}
+.note{font-size:13px;color:var(--mut);margin:6px 0 0}
+.btn{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 15px "Red Hat Text",sans-serif;cursor:pointer}
+.btn:hover{border-color:var(--mid)}.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--mid);outline-offset:2px}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.res h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:12px;text-wrap:balance}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px;margin-bottom:14px}
+.kpi{border-top:3px solid var(--line);padding-top:6px}
+.kpi.hi{border-top-color:var(--acc)}
+.kpi b{display:block;font:700 clamp(22px,2.6vw,30px) "Red Hat Display",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi.hi b{color:var(--acc)}
+.kpi small{font-size:13px;color:var(--mut)}
+.fig{position:relative;min-height:360px}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+.warn{margin:10px 0 0;padding:0;list-style:none;font-size:14px}
+.warn li{padding:6px 10px;border-left:3px solid var(--acc);background:color-mix(in srgb,var(--acc) 8%,transparent);margin-top:6px}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}.res{order:-1}}
+</style>
+<section class="band"><div class="wrap main">
+<form class="pan ctl" id="ctl" onsubmit="return false">
+<h3>Generator</h3>
+<label for="preset">Motor (datasheet)</label>
+<select id="preset">
+<option value="pm11">Parvalux PM11, 24 V, 101 W</option>
+<option value="mag">Magmotor C40-D-200FX, 90 V</option>
+<option value="custom">Custom (enter your motor)</option>
+</select>
+<div class="two">
+<div><label for="ke">Back-EMF, V per 1000 rpm</label><input type="number" id="ke" step="0.01" min="0.5"></div>
+<div><label for="ra">Armature resistance, Ω</label><input type="number" id="ra" step="0.01" min="0.01"></div>
+<div><label for="i0">No-load current, A</label><input type="number" id="i0" step="0.01" min="0"></div>
+<div><label for="ir">Rated current, A</label><input type="number" id="ir" step="0.1" min="0.1"></div>
+</div>
+<div class="two"><div><label for="rx">Max speed, rpm</label><input type="number" id="rx" step="10" min="100"></div></div>
+<p class="note" id="mnote"></p>
+<div class="sub"><h3>Rider</h3>
+<label for="pp">Sustained peak power <span id="ppv"></span></label><input type="range" id="pp" min="40" max="250" step="5" value="100">
+<label for="co">Cadence of peak power <span id="cov"></span></label><input type="range" id="co" min="50" max="110" step="1" value="75">
+</div>
+<div class="sub"><h3>Drivetrain and load</h3>
+<label for="g">Gear ratio, generator : crank <span id="gv"></span></label><input type="range" id="g" min="1" max="60" step="0.5" value="20">
+<label for="eta">Drivetrain efficiency <span id="etav"></span></label><input type="range" id="eta" min="80" max="99" step="0.5" value="96">
+<label for="rl">Load resistance <span id="rlv"></span></label><input type="range" id="rl" min="0" max="1000" step="1" value="400">
+</div>
+<div class="btns"><button type="button" class="btn pri" id="opt">Jump to optimum</button><button type="button" class="btn" id="rst">Reset</button><button type="button" class="btn" id="cp">Copy results</button></div>
+<p class="note" id="cpmsg" aria-live="polite"></p>
+</form>
+
+<div class="res">
+<h2 id="head">Delivered power</h2>
+<div class="kpis" id="kpis"></div>
+<div class="fig" id="hmbox"><canvas id="hm" aria-label="Heatmap of delivered power across gear ratio and load resistance"></canvas></div>
+<div class="legend"><span><i style="background:#fff;border:2px solid var(--ink)"></i>Your operating point</span><span><i style="background:var(--acc)"></i>Best combination for this motor and rider</span><span id="scale"></span></div>
+<ul class="warn" id="warn"></ul>
+</div>
+</div></section>
+
+<style>
+.flow{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:32px}
+.flow h2{font-size:clamp(22px,2.6vw,30px);margin-bottom:12px}
+.bar{display:grid;grid-template-columns:11em minmax(0,1fr) 5.5em;gap:10px;align-items:center;margin:8px 0;font-size:15px}
+.bar .tr{height:20px;background:var(--lo);border-radius:3px;overflow:hidden}
+.bar .fl{height:100%;background:var(--mid)}
+.bar.out .fl{background:var(--acc)}
+.bar b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fig2{position:relative;min-height:280px}
+.fig2>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px "Red Hat Text",sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+@media(max-width:760px){.flow{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:8.5em minmax(0,1fr) 5em}}
+</style>
+<section class="band" style="padding-top:0"><div class="wrap flow">
+<div><h2>Where the rider's power goes</h2><div id="bars"></div>
+<p class="note">Drivetrain loss uses the efficiency you set. Friction and iron loss come from the datasheet no-load current, and copper loss from the armature resistance.</p></div>
+<div><h2>Power against load at this gear ratio</h2><div class="fig2"><svg id="ln" role="img" aria-label="Line chart of rider input and delivered power against load resistance"></svg></div></div>
+</div></section>
+
+<style>
+.doc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:32px}
+.doc h2{font-size:24px;margin-bottom:10px}
+.doc p,.doc li{font-size:16px;max-width:68ch}
+.doc ul{padding-left:1.2em;margin:.4em 0}
+.eq{font-family:ui-monospace,Menlo,monospace;font-size:14px;background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:12px;overflow-x:auto;white-space:pre}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);font-weight:700}}
+</style>
+<section class="band" style="background:var(--pan);border-top:1px solid var(--line)"><div class="wrap doc">
+<div><h2>The model</h2>
+<p>Steady state. The rider's maximum sustainable crank torque falls linearly with cadence, the shape measured in cyclists, scaled so peak power equals the value you set. The generator is an ideal permanent-magnet DC machine with armature resistance and a constant friction-and-iron torque.</p>
+<div class="eq">Rider:      T_h = T_max (1 − ω_c / ω_max),  P_peak = T_max·ω_max / 4
+Generator:  E = k·ω_g,  I = E / (R_a + R_L),  T_g = k·I + T_0
+Gearing:    ω_g = G·ω_c,   η·T_h = G·T_g
+Friction:   T_0 = k·I_noload
+Delivered:  P_L = I²·R_L</div>
+<p>Solving the balance gives the cadence the rider settles at, and from it every speed, voltage, current and loss.</p>
+</div>
+<div><h2>Limits of this model</h2>
+<ul>
+<li>It treats steady pedalling. A cable machine with a one-way clutch delivers power in strokes, so read its result as an average.</li>
+<li>Friction torque is held constant. Real friction rises with speed.</li>
+<li>Resistance is the 20 °C value. A warm armature has more, so real output is a little lower.</li>
+<li>Brush voltage drop, rectifier and battery behaviour, and the rider's fatigue over time are not included.</li>
+<li>The rider curve's shape comes from trained cyclists. Its height comes from typical sustained human power, about 100 W, which is an estimate.</li>
+<li>A real bench test is needed to confirm any number here for a specific build.</li>
+</ul></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2 style="font-size:24px;margin-bottom:10px">Published measurements for comparison</h2>
+<p class="note" style="margin-bottom:10px">These are different machines from the presets, so they are context for what real builds achieve, not a validation of this model.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Study</th><th>Setup</th><th>Measured</th></tr></thead><tbody>
+<tr><td data-l="Study"><a href="https://avestia.com/MCM2017_Proceedings/files/paper/ICMIE/ICMIE_111.pdf">ICMIE 2017 bicycle generator</a></td><td data-l="Setup">250 W DC motor (model not stated), 6:1 ratio, 7.5 Ω load, 10 minutes</td><td data-l="Measured">About 54 W out from about 105 W in, 51% ± 4.3% efficiency</td></tr>
+<tr><td data-l="Study"><a href="https://peer.asee.org/electric-generator-for-wind-or-human-power.pdf">ASEE homemade generator</a></td><td data-l="Setup">Axial-flux alternator, 50 rpm pedalling to 400 rpm, battery loads</td><td data-l="Measured">About 70 V open circuit at 400 rpm; about 80 W into 24–36 V batteries</td></tr>
+</tbody></table></div>
+<h2 style="font-size:24px;margin:28px 0 10px">Sources for every parameter</h2>
+<ul style="padding-left:1.2em">
+<li><a href="https://www.parvalux.com/product/pm11-24v-3000-rpm-2/datasheet.pdf">Parvalux PM11 24 V datasheet</a>: Kv 162 rpm/V, R<sub>a</sub> 0.7 Ω, no-load 4012 rpm at 0.40 A, nominal 5.6 A.</li>
+<li><a href="https://cdn.shopify.com/s/files/1/0563/1226/6948/files/500400257revA_with_perf_curve_magmotor_servo_motor.pdf">Magmotor C40-D-200FX datasheet</a>: K<sub>e</sub> 24 V/krpm, 2.1 Ω at 20 °C, no-load 3750 rpm at 0.67 A, 8.4 A operating point.</li>
+<li><a href="https://frontiersin.org/articles/10.3389/fphys.2024.1343601/full">Frontiers in Physiology 2024</a>: pedal force falls linearly with cadence; sustained-effort optimal cadence about 66–82 rpm.</li>
+<li><a href="https://www.princeton.edu/~maelabs/hpt/pro/human_3.htm">Princeton human-power notes</a>: about 100 W steady-state output for a healthy person.</li>
+<li><a href="https://www.engineeringtoolbox.com/amp/efficiency-small-machine-elements-d_2076.html">Engineering ToolBox</a>: roller chain 95–97% efficient; <a href="https://www.sciencedaily.com/releases/1999/08/990819180058.htm">Univ. of Texas</a>: bicycle chains 81–98.6%.</li>
+</ul>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const P={pm11:{ke:6.17,ra:0.7,i0:0.40,ir:5.6,rx:4012,n:"Parvalux PM11 datasheet values. Kv 162 rpm/V is 6.17 V per 1000 rpm."},mag:{ke:24,ra:2.1,i0:0.67,ir:8.4,rx:3750,n:"Magmotor C40-D-200FX datasheet values (90 V motor; resistance at 20 °C)."},custom:{n:"Enter your own motor's values. Back-EMF is open-circuit volts per 1000 rpm; measure it by spinning the motor and reading a multimeter."}};
+const RL0=0.3,RL1=100;
+const rlOf=s=>RL0*10**(s/1000*Math.log10(RL1/RL0));
+const sOf=r=>Math.round(1000*Math.log10(r/RL0)/Math.log10(RL1/RL0));
+const f=(x,d=1)=>Number.isFinite(x)?x.toFixed(d):"–";
+function par(){return{ke:+$("ke").value,ra:+$("ra").value,i0:+$("i0").value,ir:+$("ir").value,rx:+$("rx").value,pp:+$("pp").value,co:+$("co").value,eta:+$("eta").value/100}}
+function sim(p,G,RL){
+const k=p.ke*60/(2*Math.PI*1000),T0=k*p.i0,R=p.ra+RL,wm=2*p.co*Math.PI/30,Tm=4*p.pp/wm;
+const num=Tm-G*T0/p.eta,den=Tm/wm+G*G*k*k/(p.eta*R);
+if(!(k>0)||!(R>0)||num<=0)return{stall:true,PL:0};
+const wc=num/den,wg=G*wc,E=k*wg,I=E/R,Th=Tm*(1-wc/wm),Ph=Th*wc;
+return{cad:wc*30/Math.PI,rpm:wg*30/Math.PI,E,I,V:I*RL,PL:I*I*RL,Pcu:I*I*p.ra,Pfr:T0*wg,Ph,Pdt:Ph*(1-p.eta),eff:I*I*RL/Ph}}
+function best(p){let b={PL:-1};for(let g=1;g<=60;g+=0.5)for(let s=0;s<=1000;s+=10){const r=sim(p,g,rlOf(s));if(!r.stall&&r.PL>b.PL&&r.I<=p.ir*1.0001&&r.rpm<=p.rx)b={...r,g,s}}return b}
+function load(k){const v=P[k];if(k!=="custom")["ke","ra","i0","ir","rx"].forEach(x=>$(x).value=v[x]);$("mnote").textContent=v.n}
+const cv=$("hm");let grid=null,gridKey="";
+function col(t,c){const a=c.lo,b=c.mid,d=c.acc;const m=(x,y,u)=>x.map((v,i)=>Math.round(v+(y[i]-v)*u));return t<.55?m(a,b,t/.55):m(b,d,(t-.55)/.45)}
+function rgb(s){const e=document.createElement("i");e.style.color=s;document.body.appendChild(e);const v=getComputedStyle(e).color.match(/[\d.]+/g).slice(0,3).map(Number);e.remove();return v}
+function heat(p,cur,b){
+const box=$("hmbox"),W=box.clientWidth,H=box.clientHeight,dpr=devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;const x=cv.getContext("2d");x.setTransform(dpr,0,0,dpr,0,0);
+const cs=getComputedStyle(document.body),ink=cs.color,mut=rgb("var(--mut)"),C={lo:rgb("var(--lo)"),mid:rgb("var(--mid)"),acc:rgb("var(--acc)")};
+const L=W<520?44:56,R=12,T=10,B=42,pw=W-L-R,ph=H-T-B,nx=Math.min(110,Math.floor(pw/4)),ny=Math.min(70,Math.floor(ph/4));
+const key=JSON.stringify(p)+nx+ny;if(key!==gridKey){grid=[];let mx=0;for(let j=0;j<ny;j++){for(let i=0;i<nx;i++){const g=1+59*(i+.5)/nx,r=rlOf(1000*(1-(j+.5)/ny)),s=sim(p,g,r);grid.push(s.stall?-1:s.PL);if(s.PL>mx)mx=s.PL}}grid.mx=mx;gridKey=key}
+for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const v=grid[j*nx+i];const c=v<0?mut:col(Math.max(0,v/grid.mx),C);x.fillStyle=`rgb(${c})`;x.fillRect(L+i*pw/nx,T+j*ph/ny,pw/nx+.6,ph/ny+.6)}
+x.fillStyle=`rgb(${mut})`;x.font='13px "Red Hat Text",sans-serif';x.textAlign="center";
+const gt=W<520?[1,20,40,60]:[1,10,20,30,40,50,60];gt.forEach(g=>x.fillText(g,L+pw*(g-1)/59,T+ph+18));x.fillText("Gear ratio (generator rpm per crank rpm)",L+pw/2,T+ph+36);
+x.textAlign="right";[0.3,1,3,10,30,100].forEach(r=>{const y=T+ph*(1-sOf(r)/1000);x.fillText(r+" Ω",L-6,y+4)});
+x.save();x.translate(12,T+ph/2);x.rotate(-Math.PI/2);x.textAlign="center";if(W>=520)x.fillText("Load resistance",0,0);x.restore();
+const px=g=>L+pw*(g-1)/59,py=s=>T+ph*(1-s/1000);
+if(b.PL>0){x.fillStyle=`rgb(${C.acc})`;x.strokeStyle=ink;x.lineWidth=2;x.beginPath();const bx=px(b.g),by=py(b.s);x.moveTo(bx,by-9);x.lineTo(bx+9,by);x.lineTo(bx,by+9);x.lineTo(bx-9,by);x.closePath();x.fill();x.stroke()}
+const cx=px(+$("g").value),cy=py(+$("rl").value);x.fillStyle="#fff";x.strokeStyle="#0b1f4b";x.lineWidth=3;x.beginPath();x.arc(cx,cy,8,0,7);x.fill();x.stroke();
+$("scale").textContent=`Colour scale: 0 to ${f(grid.mx,0)} W (grey: rider cannot turn it)`}
+function line(p,G){
+const s=$("ln"),W=s.clientWidth,H=s.clientHeight,L=44,R=14,T=14,B=40,pw=W-L-R,ph=H-T-B;const pts=[];let mx=1;
+for(let i=0;i<=120;i++){const sv=1000*i/120,r=sim(p,G,rlOf(sv));pts.push([sv,r.stall?0:r.Ph,r.PL]);mx=Math.max(mx,r.stall?0:r.Ph)}
+mx=Math.ceil(mx/20)*20;const X=v=>L+pw*v/1000,Y=v=>T+ph*(1-v/mx);
+const path=k=>pts.map((q,i)=>(i?"L":"M")+X(q[0]).toFixed(1)+" "+Y(q[k]).toFixed(1)).join("");
+let o="";for(let v=0;v<=mx;v+=mx/4)o+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end">${Math.round(v)}</text>`;
+const tk=W<520?[0.3,3,30]:[0.3,1,3,10,30,100];tk.forEach(r=>o+=`<text x="${X(sOf(r))}" y="${H-22}" text-anchor="middle">${r} Ω</text>`);
+o+=`<text x="${L+pw/2}" y="${H-4}" text-anchor="middle">Load resistance (watts on the left axis)</text>`;
+o+=`<path d="${path(1)}" fill="none" stroke="var(--mid)" stroke-width="2"/><path d="${path(2)}" fill="none" stroke="var(--acc)" stroke-width="3"/>`;
+const c=+$("rl").value,cr=sim(p,G,rlOf(c));o+=`<line x1="${X(c)}" x2="${X(c)}" y1="${T}" y2="${T+ph}" stroke="var(--ink)" stroke-dasharray="3 4"/>`;
+const lx=W<520?L+6:L+pw*0.56;o+=`<text x="${lx}" y="${T+14}" style="fill:var(--mid)">Rider input</text><text x="${lx}" y="${T+32}" style="fill:var(--acc)">Delivered to load</text>`;
+s.innerHTML=o}
+function draw(){
+const p=par(),G=+$("g").value,rl=rlOf(+$("rl").value),r=sim(p,G,rl),b=best(p);
+$("ppv").textContent=p.pp+" W";$("cov").textContent=p.co+" rpm";$("gv").textContent=G.toFixed(1)+" : 1";$("etav").textContent=(p.eta*100).toFixed(1)+"%";$("rlv").textContent=f(rl,rl<10?2:1)+" Ω";
+const kp=r.stall?[["–","Delivered power",1],["Stall","Rider cannot turn the generator"]]:[[f(r.PL)+" W","Delivered to load",1],[f(r.eff*100,0)+"%","Rider to load efficiency"],[f(r.cad,0)+" rpm","Rider cadence"],[f(r.rpm,0)+" rpm","Generator speed"],[f(r.V,1)+" V","Load voltage"],[f(r.I,2)+" A","Current"]];
+$("kpis").innerHTML=kp.map(k=>`<div class="kpi${k[2]?" hi":""}"><b>${k[0]}</b><small>${k[1]}</small></div>`).join("");
+$("head").textContent=r.stall?"At these settings the rider cannot turn the generator":`${f(r.PL)} W delivered; the best combination gives ${f(b.PL)} W at ${b.g.toFixed(1)} : 1 and ${f(rlOf(b.s),1)} Ω`;
+const w=[];if(!r.stall){if(r.I>p.ir)w.push(`Current ${f(r.I,1)} A is above the rated ${p.ir} A, so the motor would overheat if held there.`);if(r.rpm>p.rx)w.push(`Generator speed ${f(r.rpm,0)} rpm is above the datasheet maximum of ${p.rx} rpm.`);if(r.cad>110)w.push(`Cadence ${f(r.cad,0)} rpm is too fast for a typical rider to sustain; the load is too light.`);if(r.cad<40)w.push(`Cadence ${f(r.cad,0)} rpm is a grinding, slow pace; the load is too heavy for comfort.`)}
+$("warn").innerHTML=w.map(t=>`<li>${t}</li>`).join("");
+const rows=r.stall?[]:[["Rider input",r.Ph],["Drivetrain loss",r.Pdt],["Friction and iron loss",r.Pfr],["Copper loss (winding heat)",r.Pcu],["Delivered to load",r.PL,1]];
+$("bars").innerHTML=rows.map(q=>`<div class="bar${q[2]?" out":""}"><span>${q[0]}</span><div class="tr"><div class="fl" style="width:${(100*q[1]/r.Ph).toFixed(1)}%"></div></div><b>${f(q[1])} W</b></div>`).join("")||'<p class="note">No power flows at stall.</p>';
+heat(p,r,b);line(p,G);window._last={p,G,rl,r,b}}
+$("preset").onchange=e=>{load(e.target.value);draw()};
+["ke","ra","i0","ir","rx"].forEach(i=>$(i).addEventListener("input",()=>{if($("preset").value!=="custom"){$("preset").value="custom";$("mnote").textContent=P.custom.n}draw()}));
+["pp","co","g","eta","rl"].forEach(i=>$(i).addEventListener("input",draw));
+$("opt").onclick=()=>{const b=best(par());if(b.PL>0){$("g").value=b.g;$("rl").value=b.s;draw()}};
+$("rst").onclick=()=>{$("preset").value="pm11";load("pm11");$("pp").value=100;$("co").value=75;$("g").value=20;$("eta").value=96;$("rl").value=400;draw()};
+$("cp").onclick=async()=>{const{p,G,rl,r,b}=window._last;const t=`Gym generator simulation (modelled estimate, not a measurement)
+Motor: back-EMF ${p.ke} V/krpm, Ra ${p.ra} ohm, no-load current ${p.i0} A
+Rider: ${p.pp} W sustained peak at ${p.co} rpm; drivetrain efficiency ${(p.eta*100).toFixed(1)}%
+Gear ratio ${G.toFixed(1)}:1, load ${f(rl,2)} ohm
+Result: ${r.stall?"stall":`${f(r.PL)} W delivered (${f(r.eff*100,0)}% of ${f(r.Ph)} W input), cadence ${f(r.cad,0)} rpm, generator ${f(r.rpm,0)} rpm, ${f(r.V)} V, ${f(r.I,2)} A`}
+Model optimum within ratings: ${f(b.PL)} W at ${b.g.toFixed(1)}:1 and ${f(rlOf(b.s),1)} ohm`;
+try{await navigator.clipboard.writeText(t);$("cpmsg").textContent="Copied."}catch(e){$("cpmsg").textContent="Copy was blocked here; select and copy the figures by hand."}};
+load("pm11");
+const ro=new ResizeObserver(()=>draw());ro.observe($("hmbox"));ro.observe($("ln"));
+draw();
+}
+</script>
+</body>
+</html>
